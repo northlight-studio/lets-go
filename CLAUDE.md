@@ -30,3 +30,5 @@ iOS app: a live map of things to do within walking distance, home kitchens selli
 
 ## Ship
 From GitHub: `gh workflow run ios-cd.yml -R northlight-studio/lets-go` (tests, archive, sign, upload, wait for processing) on the Mac mini's `letsgo` runner. Locally: `scripts/ship.sh`. Either way the build number is App Store Connect's highest + 1, so nothing is committed. Internal testers get every build. Only ship when asked for a build.
+
+**Versions are `<year>.<month>.<n>`**, Mochi's scheme: 2026 is year 1 (January 2027 starts 2.1.1), the month is the calendar month, and `n` counts App Store submissions that month. `scripts/app_version.py` picks it from App Store Connect at ship time (`asc.py next-version`): a version that's a draft or was rejected takes every build; once one has gone to App Review, the next build starts the next number. TestFlight builds in between share the version and differ by build number. Never set `MARKETING_VERSION` by hand: `ios/Config.xcconfig`'s `0.0.0` is for Xcode runs, and `ios-cd`'s `version` input overrides one build. Versions 0.1.0 and 1.0 came before the scheme.

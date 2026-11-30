@@ -7,11 +7,14 @@ Reads the team API key from ~/.appstoreconnect/letsgo_asc_api_key.json (never th
   scripts/asc.py setup-testers EMAIL...    # Internal group with every build, testers added
   scripts/asc.py wait-build BUILD          # wait for a build to finish processing
   scripts/asc.py next-build                # one more than the highest build Apple has
+  scripts/asc.py next-version              # <year>.<month>.<n> for the next build (app_version.py)
 """
 import base64, json, os, sys, time
 
 import jwt
 import requests
+
+import app_version
 
 KEY_FILE = os.path.expanduser("~/.appstoreconnect/letsgo_asc_api_key.json")
 BUNDLE_ID = "com.yasser100ali.letsgo"
@@ -81,19 +84,48 @@ def setup_testers(emails):
         print(f"{email} is in {group['attributes']['name']}")
 
 
+def _all(path, params):
+    """Every item of a paged App Store Connect list."""
+    items = []
+    while path:
+        page = call("GET", path, params=params)
+        items += page["data"]
+        nxt = page.get("links", {}).get("next")
+        path, params = (nxt.replace(BASE, ""), None) if nxt else (None, None)
+    return items
+
+
 def next_build():
     """Highest build number App Store Connect has for the app, plus one."""
     a = app()
     if not a:
         raise SystemExit("No app record.")
-    numbers = []
-    url, params = f"/v1/builds", {"filter[app]": a["id"], "limit": 200, "fields[builds]": "version"}
-    while url:
-        page = call("GET", url, params=params)
-        numbers += [int(b["attributes"]["version"]) for b in page["data"] if b["attributes"]["version"].isdigit()]
-        nxt = page.get("links", {}).get("next")
-        url, params = (nxt.replace(BASE, ""), None) if nxt else (None, None)
+    builds = _all("/v1/builds", {"filter[app]": a["id"], "limit": 200, "fields[builds]": "version"})
+    numbers = [int(b["attributes"]["version"]) for b in builds if b["attributes"]["version"].isdigit()]
     return max(numbers, default=0) + 1
+
+
+def next_version():
+    """The version for the next build, <year>.<month>.<n>, from the app's App Store versions and
+    TestFlight trains. app_version.py has the rule; this only looks them up. What it read goes to
+    stderr, so the build log says why it picked what it did."""
+    a = app()
+    if not a:
+        raise SystemExit("No app record.")
+    fields = "versionString,appStoreState,appVersionState"
+    versions = _all(f"/v1/apps/{a['id']}/appStoreVersions",
+                    {"filter[platform]": "IOS", "limit": 200, "fields[appStoreVersions]": fields})
+    app_store = [(v["attributes"]["versionString"],
+                  v["attributes"].get("appVersionState") or v["attributes"].get("appStoreState"))
+                 for v in versions]
+    trains = _all("/v1/preReleaseVersions", {"filter[app]": a["id"], "filter[platform]": "IOS", "limit": 200,
+                                              "fields[preReleaseVersions]": "version"})
+    testflight = [t["attributes"]["version"] for t in trains]
+    version = app_version.choose(app_store, testflight, app_version.today_pacific())
+    print("App Store versions: " + (", ".join(f"{s} {state}" for s, state in app_store) or "none"), file=sys.stderr)
+    print("TestFlight versions: " + (", ".join(testflight) or "none"), file=sys.stderr)
+    print(f"This build is version {version}", file=sys.stderr)
+    return version
 
 
 def wait_build(number, timeout=3600):
@@ -128,5 +160,7 @@ if __name__ == "__main__":
         wait_build(sys.argv[2])
     elif cmd == "next-build":
         print(next_build())
+    elif cmd == "next-version":
+        print(next_version())
     else:
         raise SystemExit(__doc__)

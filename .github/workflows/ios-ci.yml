@@ -5,7 +5,7 @@ name: iOS CI
 # from the spec, not from a stale LetsGo.xcodeproj.
 on:
   pull_request:
-    paths: ["ios/**", ".github/workflows/ios-ci.yml"]
+    paths: ["ios/**", "scripts/app_version.py", "scripts/test_app_version.py", ".github/workflows/ios-ci.yml"]
 
 concurrency:
   group: ios-ci-${{ github.head_ref || github.ref }}
@@ -23,6 +23,10 @@ jobs:
 
       - name: Put Homebrew on PATH
         run: echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
+
+      # The version rule TestFlight builds are numbered by (scripts/ship.sh). Pure, no network.
+      - name: Version numbering
+        run: python3 scripts/test_app_version.py
 
       - name: Generate the project
         run: cd ios && xcodegen generate
