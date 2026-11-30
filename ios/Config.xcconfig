@@ -1,6 +1,8 @@
 // Single source of truth for identity and version. project.yml and fastlane read these.
 APP_BUNDLE_IDENTIFIER = com.yasser100ali.letsgo
 DEVELOPMENT_TEAM = X3HMA23KKN
-MARKETING_VERSION = 0.1.0
+// Xcode runs only. TestFlight builds get <year>.<month>.<n> from App Store Connect
+// (scripts/app_version.py, through scripts/ship.sh), so never bump this by hand.
+MARKETING_VERSION = 0.0.0
 // Local builds only. TestFlight builds get theirs from App Store Connect (scripts/ship.sh).
 CURRENT_PROJECT_VERSION = 2

@@ -14,6 +14,13 @@ on:
         description: Run the unit tests first
         type: boolean
         default: true
+      version:
+        description: >-
+          Leave blank: the version (e.g. 1.11.2, year.month.n with 2026 as year 1) is worked out
+          from App Store Connect and moves on once the last one has gone to App Review
+          (scripts/app_version.py). Set it only to override that for this one build.
+        required: false
+        default: ""
 
 concurrency:
   group: ios-cd
@@ -36,9 +43,15 @@ jobs:
           echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
           echo "$HOME/.pyenv/shims" >> "$GITHUB_PATH"
 
-      - name: Pick the build number
+      - name: Pick the version and build number
         id: build
-        run: echo "number=$(python3 scripts/asc.py next-build)" >> "$GITHUB_OUTPUT"
+        env:
+          APP_VERSION: ${{ inputs.version }}
+        run: |
+          VERSION=${APP_VERSION:-$(python3 scripts/asc.py next-version)}
+          NUMBER=$(python3 scripts/asc.py next-build)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "number=$NUMBER" >> "$GITHUB_OUTPUT"
 
       - name: Tests
         if: ${{ inputs.run_tests }}
@@ -49,6 +62,7 @@ jobs:
 
       - name: Archive, sign and upload
         env:
+          APP_VERSION: ${{ steps.build.outputs.version }}
           BUILD_NUMBER: ${{ steps.build.outputs.number }}
         run: scripts/ship.sh
 
@@ -59,7 +73,7 @@ jobs:
         if: always()
         run: |
           {
-            echo "### Build ${{ steps.build.outputs.number }}"
+            echo "### ${{ steps.build.outputs.version }} (${{ steps.build.outputs.number }})"
             echo "Ref: \`${{ inputs.ref }}\` at \`$(git rev-parse --short HEAD)\`"
             echo "Internal testers get it in TestFlight once processing is done."
           } >> "$GITHUB_STEP_SUMMARY"

@@ -1,7 +1,10 @@
 #!/bin/bash
 # Archive Release, sign for the App Store, upload to TestFlight.
-# The build number is one more than the highest Apple has (or $BUILD_NUMBER), so builds
-# from this Mac and from GitHub Actions never collide and nothing gets committed.
+# The version is <year>.<month>.<n> (2026 is year 1), worked out from App Store Connect by
+# scripts/app_version.py, Mochi's rule: it moves on only once a version has gone to App Review
+# ($APP_VERSION overrides it for one build). The build number is one more than the highest Apple
+# has (or $BUILD_NUMBER), so builds from this Mac and from GitHub Actions never collide and
+# nothing gets committed.
 #
 # Signing (archive and export) uses Let's Go's own Apple Distribution certificate, kept in a dedicated
 # keychain (~/Library/Keychains/letsgo-signing.keychain-db) whose password lives in
@@ -20,11 +23,13 @@ CERT_SHA1=$(openssl x509 -in "$SIGN/dist.pem" -noout -fingerprint -sha1 | sed 's
 python3 scripts/asc.py app >/dev/null || { echo "No App Store Connect app for com.yasser100ali.letsgo yet."; exit 1; }
 security unlock-keychain -p "$(cat "$SIGN/keychain_password")" "$HOME/Library/Keychains/letsgo-signing.keychain-db"
 
+VERSION=${APP_VERSION:-$(python3 scripts/asc.py next-version)}
+[[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "\"$VERSION\" isn't a version like 1.11.2."; exit 1; }
 BUILD=${BUILD_NUMBER:-$(python3 scripts/asc.py next-build)}
 OUT="build/$BUILD"
 rm -rf "$OUT"; mkdir -p "$OUT"
 
-echo "Archiving build $BUILD"
+echo "Archiving $VERSION, build $BUILD"
 # Sign the archive with the distribution cert straight from its own keychain. Automatic
 # signing would reach for the login keychain, which a background runner can't open.
 # The profile goes in through LETSGO_PROFILE_SPECIFIER, which only the app target reads (project.yml):
@@ -32,7 +37,7 @@ echo "Archiving build $BUILD"
 KEYCHAIN="$HOME/Library/Keychains/letsgo-signing.keychain-db"
 xcodebuild archive -project ios/LetsGo.xcodeproj -scheme LetsGo -configuration Release \
   -destination 'generic/platform=iOS' -archivePath "$OUT/LetsGo.xcarchive" \
-  CURRENT_PROJECT_VERSION="$BUILD" DEVELOPMENT_TEAM=X3HMA23KKN \
+  MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" DEVELOPMENT_TEAM=X3HMA23KKN \
   CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$CERT_SHA1" LETSGO_PROFILE_SPECIFIER="LetsGo AppStore" \
   OTHER_CODE_SIGN_FLAGS="--keychain $KEYCHAIN" -quiet
 
@@ -56,4 +61,4 @@ xcodebuild -exportArchive -archivePath "$OUT/LetsGo.xcarchive" \
 
 echo "Uploading build $BUILD"
 xcrun altool --upload-app -f "$OUT/export/LetsGo.ipa" -t ios --apiKey "$KEY_ID" --apiIssuer "$ISSUER"
-echo "Uploaded build $BUILD. Internal testers get it once Apple finishes processing (usually 5-15 min)."
+echo "Uploaded $VERSION, build $BUILD. Internal testers get it once Apple finishes processing (usually 5-15 min)."
