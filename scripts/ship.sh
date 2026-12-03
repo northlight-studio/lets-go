@@ -29,6 +29,11 @@ BUILD=${BUILD_NUMBER:-$(python3 scripts/asc.py next-build)}
 OUT="build/$BUILD"
 rm -rf "$OUT"; mkdir -p "$OUT"
 
+# What's in this build, from its pull requests' "What to test" (scripts/build_notes.py): the text
+# for TestFlight's What to Test page, and the list the build's tag keeps. Never stops a build.
+python3 scripts/build_notes.py make --build "$BUILD" \
+  --notes "$OUT/what_to_test.txt" --manifest "$OUT/build_manifest.json" || true
+
 echo "Archiving $VERSION, build $BUILD"
 # Sign the archive with the distribution cert straight from its own keychain. Automatic
 # signing would reach for the login keychain, which a background runner can't open.
@@ -61,4 +66,10 @@ xcodebuild -exportArchive -archivePath "$OUT/LetsGo.xcarchive" \
 
 echo "Uploading build $BUILD"
 xcrun altool --upload-app -f "$OUT/export/LetsGo.ipa" -t ios --apiKey "$KEY_ID" --apiIssuer "$ISSUER"
+
+# Mark what shipped (testflight/$BUILD, its message the build's list), so the next build's notes
+# start after this one.
+python3 scripts/build_notes.py tag --build "$BUILD" --manifest "$OUT/build_manifest.json" || true
 echo "Uploaded $VERSION, build $BUILD. Internal testers get it once Apple finishes processing (usually 5-15 min)."
+# ios-cd does this once Apple has processed the build; from a terminal it's by hand.
+[ -n "${GITHUB_ACTIONS:-}" ] || echo "Then, for the notes in TestFlight: python3 scripts/asc.py wait-build $BUILD && python3 scripts/asc.py what-to-test $BUILD $OUT/what_to_test.txt"

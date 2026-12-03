@@ -6,6 +6,7 @@ Reads the team API key from ~/.appstoreconnect/letsgo_asc_api_key.json (never th
   scripts/asc.py app                       # the app record, if it exists yet
   scripts/asc.py setup-testers EMAIL...    # Internal group with every build, testers added
   scripts/asc.py wait-build BUILD          # wait for a build to finish processing
+  scripts/asc.py what-to-test BUILD FILE   # set the build's TestFlight "What to Test" from a text file
   scripts/asc.py next-build                # one more than the highest build Apple has
   scripts/asc.py next-version              # <year>.<month>.<n> for the next build (app_version.py)
 """
@@ -148,6 +149,38 @@ def wait_build(number, timeout=3600):
     raise SystemExit("Timed out waiting for processing")
 
 
+def what_to_test(number, path):
+    """Set TestFlight's "What to Test" for a build from a text file (build_notes.py writes it).
+    The build has to have finished processing: Apple makes its notes entry then, in the app's own
+    language, and this fills in every entry there is, or makes an English one if there's none."""
+    with open(path, encoding="utf-8") as f:
+        text = f.read().strip()[:4000]
+    if not text:
+        print("No notes to set.")
+        return
+    a = app()
+    if not a:
+        raise SystemExit("No app record.")
+    builds = call("GET", "/v1/builds", params={"filter[app]": a["id"], "filter[version]": str(number)})["data"]
+    if not builds:
+        raise SystemExit(f"Build {number} isn't in App Store Connect yet.")
+    build = builds[0]["id"]
+    notes = call("GET", f"/v1/builds/{build}/betaBuildLocalizations")["data"]
+    for note in notes:
+        call("PATCH", f"/v1/betaBuildLocalizations/{note['id']}", {
+            "data": {"type": "betaBuildLocalizations", "id": note["id"], "attributes": {"whatsNew": text}}
+        })
+    if not notes:
+        call("POST", "/v1/betaBuildLocalizations", {
+            "data": {
+                "type": "betaBuildLocalizations",
+                "attributes": {"locale": "en-US", "whatsNew": text},
+                "relationships": {"build": {"data": {"type": "builds", "id": build}}},
+            }
+        })
+    print(f"Build {number}: What to Test set ({len(text)} characters).")
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "app"
     if cmd == "app":
@@ -158,6 +191,8 @@ if __name__ == "__main__":
         setup_testers(sys.argv[2:])
     elif cmd == "wait-build":
         wait_build(sys.argv[2])
+    elif cmd == "what-to-test":
+        what_to_test(sys.argv[2], sys.argv[3])
     elif cmd == "next-build":
         print(next_build())
     elif cmd == "next-version":
