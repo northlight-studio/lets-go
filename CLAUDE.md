@@ -28,7 +28,20 @@ iOS app: a live map of things to do within walking distance, home kitchens selli
 - Don't merge when told to hold it or that someone wants to look first. Merging doesn't send a TestFlight build; that waits for an ask.
 - Don't schedule self check-ins on a PR. Wait for its checks in the turn, merge, report the link.
 
+### PR body
+- Every PR body has a `## What to test` section so a TestFlight tester knows what to verify. Use this template (`.github/pull_request_template.md`), then replace the comment. Leave the section body blank only for non-user-facing changes (CI, pure refactors, backend-only with no visible effect):
+  ```
+  ## What to test
+  <!-- ONE bullet, one or two sentences: where to go, and the single thing to check. Leave blank only for non-user-facing changes. -->
+  <!-- opens: <screen> -->
+  ```
+- **Exactly one bullet, one or two sentences**, from the tester's point of view (which tab or screen, what to tap, what they should see), not the code's: *"Open Map and tap a kitchen's pin: the kitchen's page should open with the price that was on its tag."* Every PR's bullet goes on the build's What to Test page in TestFlight, under its title, so a checklist buries every other PR in the build.
+- **That page is written from these sections.** `ios-cd` lists the PRs merged since the last build (the newest `testflight/<build>` tag) with each one's bullet (`scripts/build_notes.py`, then `asc.py what-to-test` once Apple has processed the build), and tags the build with that list. A PR with a blank section shows as its title alone, so a title has to say what changed in words a tester knows.
+- Replace `<screen>` on the `opens:` line with the screen the bullet starts on (`map`, `people`, `plans`, `passport`, `wren`); delete the line for a non-user-facing change. It's an HTML comment, so GitHub and the TestFlight notes never show it. The build's list keeps it, for the Test list Pulse has (a chip that takes the tester to that screen, with pass and fail on each PR), which is coming to this app.
+- A PR that fixes something a tester reported about an earlier PR says which, on its own line under the `opens:` one: `<!-- retest: #120 -->`.
+- Everything that doesn't fit in that bullet goes under `## Summary` or `## Verification`: edge cases, rationale, what wasn't run on a device.
+
 ## Ship
-From GitHub: `gh workflow run ios-cd.yml -R northlight-studio/lets-go` (tests, archive, sign, upload, wait for processing) on the Mac mini's `letsgo` runner. Locally: `scripts/ship.sh`. Either way the build number is App Store Connect's highest + 1, so nothing is committed. Internal testers get every build. Only ship when asked for a build.
+From GitHub: `gh workflow run ios-cd.yml -R northlight-studio/lets-go` (tests, archive, sign, upload, wait for processing, then the build's What to Test from its PRs) on the Mac mini's `letsgo` runner. Locally: `scripts/ship.sh`. Either way the build number is App Store Connect's highest + 1, so nothing is committed. Internal testers get every build. Only ship when asked for a build.
 
 **Versions are `<year>.<month>.<n>`**, Mochi's scheme: 2026 is year 1 (January 2027 starts 2.1.1), the month is the calendar month, and `n` counts App Store submissions that month. `scripts/app_version.py` picks it from App Store Connect at ship time (`asc.py next-version`): a version that's a draft or was rejected takes every build; once one has gone to App Review, the next build starts the next number. TestFlight builds in between share the version and differ by build number. Never set `MARKETING_VERSION` by hand: `ios/Config.xcconfig`'s `0.0.0` is for Xcode runs, and `ios-cd`'s `version` input overrides one build. Versions 0.1.0 and 1.0 came before the scheme.

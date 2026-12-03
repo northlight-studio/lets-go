@@ -5,7 +5,7 @@ name: iOS CI
 # from the spec, not from a stale LetsGo.xcodeproj.
 on:
   pull_request:
-    paths: ["ios/**", "scripts/app_version.py", "scripts/test_app_version.py", ".github/workflows/ios-ci.yml"]
+    paths: ["ios/**", "scripts/app_version.py", "scripts/test_app_version.py", "scripts/build_notes.py", "scripts/test_build_notes.py", ".github/workflows/ios-ci.yml"]
 
 concurrency:
   group: ios-ci-${{ github.head_ref || github.ref }}
@@ -27,6 +27,10 @@ jobs:
       # The version rule TestFlight builds are numbered by (scripts/ship.sh). Pure, no network.
       - name: Version numbering
         run: python3 scripts/test_app_version.py
+
+      # What a build's TestFlight notes are made from (scripts/build_notes.py). Pure, no network.
+      - name: Build notes
+        run: python3 scripts/test_build_notes.py
 
       - name: Generate the project
         run: cd ios && xcodegen generate

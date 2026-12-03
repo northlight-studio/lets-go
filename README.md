@@ -118,7 +118,8 @@ docker-compose.yml     local api (:8100) + Postgres (:5433)
 scripts/
   ship.sh              archive → sign → upload to TestFlight (build number from App Store Connect)
   map-style.py         writes the map's two style files (ios/LetsGo/Resources/neighborhood-*.json)
-  asc.py               App Store Connect API: app record, testers, build status
+  asc.py               App Store Connect API: app record, testers, build status, a build's What to Test
+  build_notes.py       a build's What to Test, from the "## What to test" of the PRs in it
   setup-signing.sh     rebuild the prompt-free signing keychain on a new Mac
 ```
 

@@ -26,8 +26,12 @@ concurrency:
   group: ios-cd
   cancel-in-progress: false
 
+# contents: write lets ship.sh push the build's testflight/<n> tag. pull-requests: read lets
+# build_notes.py read each merged PR's "What to test" (declaring permissions at all drops every
+# scope not listed, and without this one every read is refused and the notes come out empty).
 permissions:
-  contents: read
+  contents: write
+  pull-requests: read
 
 jobs:
   testflight:
@@ -37,6 +41,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
+          # All history and tags: the notes count PRs from the last testflight/* tag.
+          fetch-depth: 0
 
       - name: Put Homebrew and pyenv on PATH
         run: |
@@ -64,10 +70,23 @@ jobs:
         env:
           APP_VERSION: ${{ steps.build.outputs.version }}
           BUILD_NUMBER: ${{ steps.build.outputs.number }}
+          # For build_notes.py's reads of the PRs in this build.
+          GH_TOKEN: ${{ github.token }}
         run: scripts/ship.sh
 
       - name: Wait for Apple to process it
         run: python3 scripts/asc.py wait-build "${{ steps.build.outputs.number }}"
+
+      # The PRs in this build and each one's "What to test", on the build's page in TestFlight.
+      # ship.sh wrote the text before the archive (scripts/build_notes.py). Never fails the build.
+      - name: Set What to Test
+        env:
+          NUMBER: ${{ steps.build.outputs.number }}
+        run: |
+          python3 scripts/asc.py what-to-test "$NUMBER" "build/$NUMBER/what_to_test.txt" \
+            || echo "::warning::Couldn't set What to Test for build $NUMBER."
+          echo "### What to Test" >> "$GITHUB_STEP_SUMMARY"
+          cat "build/$NUMBER/what_to_test.txt" >> "$GITHUB_STEP_SUMMARY" || true
 
       - name: Summary
         if: always()
