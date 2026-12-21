@@ -9,7 +9,14 @@ import OSLog
 final class RightNowFeed {
     static let shared = RightNowFeed()
 
-    private(set) var fits: [UUID: Double] = [:]
+    private var fits: [UUID: Double] = [:]
+    private var lastProfile: Taste.Profile?
+
+    /// No stale lift after someone hides a note, even if a request is still returning.
+    func currentFits(_ taste: Taste, now: Date) -> [UUID: Double] {
+        guard lastProfile == taste.profile, let askedAt, now.timeIntervalSince(askedAt) < Self.fresh else { return [:] }
+        return fits
+    }
     private var askedFor: Set<UUID> = []
     private var askedAt: Date?
     private var asking = false
@@ -24,21 +31,17 @@ final class RightNowFeed {
         guard APIConfig.isConfigured, ServerFeatures.shared.has(.rightNow), !asking else { return }
         let all = Nearby.candidates(gatherings: gatherings, kitchens: kitchens, from: center, now: now)
             + SupperBook.shared.candidates(from: center, now: now)
-        let taste = Nearby.taste(notes: notes, gatherings: gatherings, kitchens: kitchens)
-        let things = RightNow.eligible(all, now: now, taste: taste)
+        let taste = Nearby.taste(notes: notes, gatherings: gatherings, kitchens: kitchens, now: now)
+        let things = RightNow.eligible(all.filter { !$0.isJoined && $0.canSuggest }, now: now, taste: taste)
         guard !things.isEmpty else { return }
         let ids = Set(things.map(\.id))
-        if ids == askedFor, let askedAt, now.timeIntervalSince(askedAt) < Self.fresh { return }
+        if ids == askedFor, lastProfile == taste.profile, let askedAt, now.timeIntervalSince(askedAt) < Self.fresh { return }
 
-        let wentTo = gatherings
-            .filter { $0.isJoined || $0.checkedInAt != nil }
-            .sorted { $0.start > $1.start }
-            .map(\.title)
         let body = RightNow.body(
             for: things,
             localTime: RightNow.localTime(now),
-            notes: notes.filter { !$0.isHidden }.map(\.text),
-            wentTo: wentTo
+            notes: taste.profile.notes,
+            wentTo: taste.profile.wentTo
         )
         asking = true
         defer { asking = false }
@@ -47,7 +50,8 @@ final class RightNowFeed {
             // Asked either way, so a server that can't score isn't asked again every thirty seconds.
             askedFor = ids
             askedAt = now
-            if dto.scored { fits = RightNow.fits(from: dto) }
+            lastProfile = taste.profile
+            fits = dto.scored ? RightNow.fits(from: dto) : [:]
         } catch {
             log.error("Couldn't score what's near: \(error.localizedDescription, privacy: .public)")
         }

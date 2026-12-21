@@ -36,6 +36,9 @@ struct Candidate: Identifiable, Hashable, Sendable {
     var photoURL: URL?
     /// A kitchen's dish, for its pin until there's a photo: "🍕".
     var glyph: String = ""
+    var checkedIn = false
+    var canSuggest = true
+    var pickupSlots: [Date] = []
     var isFree: Bool { kind == .gathering && (priceText.isEmpty || priceText.lowercased().hasPrefix("free")) }
 }
 
@@ -48,7 +51,7 @@ extension Candidate {
             place: g.placeName,
             searchText: [g.title, g.details, g.placeName, g.address, g.hostName, g.bring, g.priceText, g.category.label, g.category.noun]
                 .joined(separator: " ").lowercased(),
-            priceText: g.priceText, lat: g.latitude, lon: g.longitude, friendIDs: g.friendIDs
+            priceText: g.priceText, lat: g.latitude, lon: g.longitude, friendIDs: g.friendIDs, checkedIn: g.checkedInAt != nil
         )
     }
 
@@ -66,32 +69,13 @@ extension Candidate {
             lat: k.latitude, lon: k.longitude,
             // The server sends it relative to itself ("/v1/photos/…").
             photoURL: APIConfig.resolve(drop.photoURL),
-            glyph: KitchenLook.glyph(for: drop.isBatch ? drop.title : k.cuisine)
+            glyph: KitchenLook.glyph(for: drop.isBatch ? drop.title : k.cuisine),
+            canSuggest: !k.isMine,
+            pickupSlots: BatchSlots.open(start: drop.start, end: drop.end, full: drop.fullSlots, now: now)
+                .filter { slot in
+                    k.orders.filter { $0.pickupAt == slot && $0.payment.isLive }.count < drop.perSlot
+                }
         )
-    }
-}
-
-/// How much you seem to like each kind of thing, 0...1, learned from what you
-/// joined, showed up to and ordered, minus anything you deleted from your interests.
-struct Taste: Sendable {
-    var weights: [Genre: Double] = [:]
-
-    func weight(_ c: Genre) -> Double { weights[c] ?? 0 }
-
-    static func from(notes: [TasteNote], joined: [Genre], ordered: Int) -> Taste {
-        var raw: [Genre: Double] = [:]
-        for c in joined { raw[c, default: 0] += 1 }
-        raw[.food, default: 0] += Double(ordered)
-        for n in notes where !n.isHidden {
-            if let c = n.category { raw[c, default: 0] += 0.5 }
-        }
-        // A category you've hidden every note for drops to zero.
-        let hidden = Set(notes.filter(\.isHidden).compactMap(\.category))
-        let visible = Set(notes.filter { !$0.isHidden }.compactMap(\.category))
-        for c in hidden.subtracting(visible) { raw[c] = 0 }
-        let top = raw.values.max() ?? 0
-        guard top > 0 else { return Taste() }
-        return Taste(weights: raw.mapValues { $0 / top })
     }
 }
 

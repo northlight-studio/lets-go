@@ -140,7 +140,7 @@ final class SupperBook {
 
     /// What goes on the map and in the list: not called off, not over.
     func candidates(from here: CLLocationCoordinate2D, now: Date) -> [Candidate] {
-        all.filter { !$0.canceled && $0.endsAt > now }.map { Candidate($0, from: here) }
+        all.filter { !$0.canceled && $0.endsAt > now }.map { Candidate($0, from: here, now: now) }
     }
 
     func refresh(around c: CLLocationCoordinate2D) async throws(APIError) {
@@ -276,19 +276,25 @@ extension Sync {
 
 extension Candidate {
     /// A supper on the map: a photo pin like a batch, with the seats left on its tag.
-    init(_ s: SupperDTO, from here: CLLocationCoordinate2D) {
+    init(_ s: SupperDTO, from here: CLLocationCoordinate2D, now: Date = .now) {
+        let stage = SeatStage.of(s, now: now)
+        let committed: Bool
+        switch stage {
+        case .going, .hosting, .after: committed = true
+        default: committed = false
+        }
         self.init(
             id: s.id, kind: .supper, title: s.title, category: .food,
             start: s.startsAt, end: s.endsAt, meters: here.distance(to: s.coordinate),
             capacity: s.seats, going: s.taken,
             priceFromCents: s.priceCents,
-            isJoined: s.mySeat.map { $0.status == SeatStatus.accepted.rawValue } ?? false,
+            isJoined: committed,
             place: SupperCopy.at(s.host.displayName),
             searchText: ([s.title, s.host.displayName, "supper dinner food home cooking"] + s.tags + s.menu.map { "\($0.name) \($0.note)" })
                 .joined(separator: " ").lowercased(),
             lat: s.lat, lon: s.lon, friendIDs: s.friendsGoing.map(\.id),
             photoURL: APIConfig.resolve(s.photoUrl),
-            glyph: "🍲"
+            glyph: "🍲", canSuggest: stage == .open
         )
     }
 }

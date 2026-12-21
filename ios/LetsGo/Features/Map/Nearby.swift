@@ -12,9 +12,7 @@ enum Nearby {
         return g + k
     }
 
-    static func taste(notes: [TasteNote], gatherings: [Gathering], kitchens: [Kitchen]) -> Taste {
-        let joined = gatherings.filter { $0.isJoined || $0.checkedInAt != nil }.map(\.category)
-        let ordered = kitchens.reduce(0) { $0 + $1.orders.count }
-        return Taste.from(notes: notes, joined: joined, ordered: ordered)
+    static func taste(notes: [TasteNote], gatherings: [Gathering], kitchens: [Kitchen], now: Date = .now) -> Taste {
+        Taste.learned(notes: notes, gatherings: gatherings, kitchens: kitchens, now: now)
     }
 }

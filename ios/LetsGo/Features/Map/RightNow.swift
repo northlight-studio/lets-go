@@ -35,7 +35,7 @@ enum RightNow {
     }
 
     /// What the server is sent. `notes` are the taste notes you can see; `wentTo` the titles of
-    /// what you joined, newest first.
+    /// what you checked into, newest first.
     static func body(for things: [Candidate], localTime: String, notes: [String], wentTo: [String]) -> RightNowBody {
         RightNowBody(
             localTime: localTime,

@@ -29,16 +29,32 @@ struct PlansView: View {
             TimelineView(.periodic(from: .now, by: 60)) { timeline in
                 let now = timeline.date
                 let all = Nearby.candidates(gatherings: gatherings, kitchens: kitchens, from: location.center, now: now)
-                let taste = Nearby.taste(notes: notes, gatherings: gatherings, kitchens: kitchens)
+                let taste = Nearby.taste(notes: notes, gatherings: gatherings, kitchens: kitchens, now: now)
+                let choices = all + SupperBook.shared.candidates(from: location.center, now: now)
+                let window = WrenWindow(all: choices, orders: orders, now: now, here: location.positionForWalk(now: now), saved: plans)
+                let result = window.decide(taste: taste, fits: RightNowFeed.shared.currentFits(taste, now: now))
                 let soon = Today.startingSoon(all, now: now, taste: taste)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         header(all, soon: soon, now: now)
+                        if let cue = result.cue {
+                            WrenCueCard(cue: cue) {
+                                if let order = orders.first(where: { $0.id == cue.id }) { path.append(order) }
+                                else if let plan = plans.first(where: { $0.id == cue.id }) { path.append(plan) }
+                                else if let choice = choices.first(where: { $0.id == cue.id }) { open(choice) }
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.top, 18)
+                        }
                         planned(now: now)
                         suppers(now: now)
                         yours(now: now)
                         followed(now: now)
-                        pick(all, taste: taste, now: now)
+                        if result.cue == nil, let top = result.picks.first {
+                            PickCard(pick: top, now: now, why: why(top, taste: taste, now: now)) { open(top) }
+                                .padding(.horizontal, 16)
+                                .padding(.top, 20)
+                        }
                         soonStrip(soon, now: now)
                         walkable(all, excluding: Set(soon.map(\.id)), now: now)
                         week(now: now)
@@ -298,18 +314,11 @@ struct PlansView: View {
 
     // MARK: The pick
 
-    @ViewBuilder
-    private func pick(_ all: [Candidate], taste: Taste, now: Date) -> some View {
-        if let top = Picks.picks(all, now: now, taste: taste, limit: 1).first ?? Today.next(all, now: now) {
-            PickCard(pick: top, now: now, why: why(top, taste: taste, now: now)) { open(top) }
-                .padding(.horizontal, 16)
-                .padding(.top, 20)
-        }
-    }
-
     private func why(_ c: Candidate, taste: Taste, now: Date) -> String {
         var parts: [String] = []
-        if taste.weight(c.category) >= 0.5 { parts.append("You keep showing up to \(c.category.noun).") }
+        if let days = taste.recentDays[c.category], days >= 2 {
+            parts.append("You’ve gone for \(c.category.noun) on \(days) days in the last four weeks.")
+        }
         if let spots = c.spotsLeft, spots <= 3 { parts.append(spots == 1 ? "One spot left." : "\(spots) spots left.") }
         if let left = c.dropLeft, left <= 10 { parts.append("\(left) left in this batch.") }
         if c.walkMinutes <= 10 { parts.append("It's a \(c.walkMinutes)-minute walk.") }
