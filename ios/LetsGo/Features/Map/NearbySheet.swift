@@ -12,6 +12,8 @@ struct NearbySheet: View {
     @Query private var kitchens: [Kitchen]
     @Query private var people: [Person]
     @Query private var notes: [TasteNote]
+    @Query private var orders: [Order]
+    @Query private var plans: [SavedPlan]
 
     @FocusState private var searching: Bool
     @State private var hosting: GatheringDraft?
@@ -41,6 +43,7 @@ struct NearbySheet: View {
             .containerBackground(.clear, for: .navigation)
             .navigationDestination(for: Gathering.self) { GatheringDetailView(gathering: $0) }
             .navigationDestination(for: Kitchen.self) { KitchenView(kitchen: $0) }
+            .navigationDestination(for: SavedPlan.self) { PlanView(plan: $0) }
             .navigationDestination(for: Order.self) { OrderStatusView(order: $0) }
             .navigationDestination(for: MyKitchenRoute.self) { _ in MyKitchenView() }
             .navigationDestination(for: SupperLink.self) { SupperView(id: $0.id) }
@@ -155,12 +158,22 @@ struct NearbySheet: View {
         let day = Timetable.label(model.railDay(now: now), now: now)
         // Wren's three: about right now whatever the rail says, and never while you're filtering,
         // when the list below is the answer to what you asked for.
-        let taste = Nearby.taste(notes: notes, gatherings: gatherings, kitchens: kitchens)
-        let three = model.isFiltered ? [] : RightNow.picks(all, now: now, taste: taste, fits: RightNowFeed.shared.fits)
+        let taste = Nearby.taste(notes: notes, gatherings: gatherings, kitchens: kitchens, now: now)
+        let window = WrenWindow(all: all, orders: orders, now: now, here: location.positionForWalk(now: now), saved: plans)
+        let result = model.isFiltered ? WrenWindow.Decision() :
+            window.decide(taste: taste, fits: RightNowFeed.shared.currentFits(taste, now: now))
         return VStack(alignment: .leading, spacing: 0) {
-            if !three.isEmpty {
-                header("Wren\u{2019}s three for right now")
-                rows(three, now: now)
+            if let cue = result.cue {
+                WrenCueCard(cue: cue) {
+                    if let order = orders.first(where: { $0.id == cue.id }) { model.path.append(order) }
+                    else if let plan = plans.first(where: { $0.id == cue.id }) { model.path.append(plan) }
+                    else if let choice = all.first(where: { $0.id == cue.id }) { open(choice) }
+                }
+                .padding(.horizontal, 12)
+                .padding(.top, 14)
+            } else if !result.picks.isEmpty {
+                header("Wren’s picks for right now")
+                rows(result.picks, now: now)
             }
             Text("\(Timetable.countLine(shown.count)) \u{00B7} \(day) \(Timetable.untilLine(model.railUntil(all, now: now), span: span))")
                 .font(.subheadline)

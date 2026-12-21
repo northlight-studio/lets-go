@@ -11,6 +11,14 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
     static let fallback = CLLocationCoordinate2D(latitude: 37.7596, longitude: -122.4269)
 
     private(set) var coordinate: CLLocationCoordinate2D?
+    private var observedAt: Date?
+    /// A fallback neighborhood or old fix is fine for browsing, never for a departure cue.
+    func positionForWalk(now: Date) -> CLLocationCoordinate2D? {
+        guard authorization == .authorizedWhenInUse || authorization == .authorizedAlways,
+              let observedAt, abs(now.timeIntervalSince(observedAt)) < 10 * 60 else { return nil }
+        return coordinate
+    }
+
     private(set) var authorization: CLAuthorizationStatus
     private(set) var lastError: String?
     /// Meters moved since launch, from good fixes only. The night out reads its walk from this.
@@ -54,10 +62,12 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
         guard let latest = locations.last else { return }
         let c = latest.coordinate
         let accuracy = latest.horizontalAccuracy
+        let at = latest.timestamp
         let lat = c.latitude, lon = c.longitude
         Task { @MainActor in
             self.coordinate = CLLocationCoordinate2D(latitude: lat, longitude: lon)
             self.lastError = nil
+            self.observedAt = accuracy >= 0 && accuracy <= 100 ? at : nil
             guard accuracy >= 0, accuracy < 50 else { return }
             let fix = CLLocation(latitude: lat, longitude: lon)
             if let last = self.lastFix {
@@ -77,6 +87,9 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
             self.authorization = status
             if status == .authorizedWhenInUse || status == .authorizedAlways {
                 self.manager.startUpdatingLocation()
+            } else {
+                self.observedAt = nil
+                self.coordinate = nil
             }
         }
     }

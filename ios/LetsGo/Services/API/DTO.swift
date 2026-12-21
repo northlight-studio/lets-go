@@ -576,7 +576,7 @@ nonisolated struct RightNowBody: Codable, Sendable, Equatable {
     var localTime: String
     /// The taste notes you can see in Passport, hidden ones left out.
     var taste: [String]
-    /// Titles of things you joined or showed up to, newest first.
+    /// Titles of checked-in gatherings, newest first. No RSVP-only or hidden interests.
     var wentTo: [String]
     var things: [RightNowThingDTO]
 }

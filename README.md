@@ -146,3 +146,9 @@ scripts/ship.sh
 ```
 
 Both need, outside the repo: the App Store Connect key at `~/.appstoreconnect/letsgo_asc_api_key.json` (+ `private_keys/AuthKey_*.p8`), and the signing bundle in `~/.appstoreconnect/letsgo-signing/` (Let's Go's own Apple Distribution cert, its keychain password and the App Store profile). On a new Mac run `scripts/setup-signing.sh` once.
+
+### Wren replay
+
+On Plans and the unfiltered nearby list, Wren now checks whether both walks and a meaningful visit fit around what you have committed to. The clock, a recent location fix, and changes in saved plans can all change the answer while a screen is open. Estimates use distance, never live directions. No background alerts or bookings are made. The phone ranks evidence of attendance by separate days with a 28-day half-life. The existing scoring service receives visible taste notes and recently checked-in titles. Private receipt and itinerary details stay on device for these timing decisions.
+
+The deterministic replay needs no scoring service or model judge. To run only that suite, append `-only-testing:LetsGoTests/WrenReplayTests -parallel-testing-enabled NO` to the test command above. Set `TEST_RUNNER_LETSGO_API=http://127.0.0.1:1` in the environment for an isolated run. For comparison, copy only `ios/LetsGoTests/WrenReplayTests.swift` onto commit `580c2b8` in a separate checkout, run the same command and append `'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) WREN_BASELINE'`. Count the final digit on each `WREN-REPLAY` line. The baseline records misses without failing the suite. On this revision the same cases are assertions. `WrenLimitsTests` separately exercises confirmed and pending plans and prints `WREN-STRESS` for a 720-case walking simulation.
